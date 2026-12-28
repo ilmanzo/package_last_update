@@ -22,7 +22,10 @@ release), so you can decide which packages need attention :)
     - coreutils on Base:System is 9.3 changed on Apr 20 09:26
 
     ./last_update.py gzip -m
-    {"package": "gzip", "project": "openSUSE:Factory", "version": "1.14", "changed": "Jul 01 10:04", "changed_epoch": 1782893040, "newer_repos": 0, "newest_version": null, "upstream_version": "1.14", "upstream_newer": false}
+    {"package": "gzip", "project": "openSUSE:Factory", "version": "1.14", "changed": "Jul 01 10:04", "changed_epoch": 1782900240, "newer_repos": 0, "newest_version": null, "upstream_version": "1.14", "upstream_newer": false}
+
+`changed_epoch` uses UTC, matching the timestamps printed by `osc ls -l`.
+Dates without a time are represented as midnight UTC.
 
 Use `--anitya-distro` to change the release-monitoring.org distribution name
 (default: `openSUSE`; e.g. `openSUSE Tumbleweed`, `openSUSE Leap`).

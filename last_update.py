@@ -6,7 +6,7 @@ import json
 import subprocess
 import argparse
 import re
-from datetime import datetime
+from datetime import datetime, timezone
 from shutil import which
 from tempfile import NamedTemporaryFile
 
@@ -32,20 +32,35 @@ EXIT_NOT_FOUND = 2
 
 
 def convert_to_epoch(timestamp: str, now: datetime | None = None) -> int | None:
-    "given a date string like 'Dec 07 2022' or 'Jan 03 10:44', return unix epoch"
-    now = now or datetime.now()
-    try:
-        # recent changes have no year; osc prints 'Mon Day HH:MM' instead
-        date_obj = datetime.strptime(f"{timestamp} {now.year}", "%b %d %H:%M %Y")
-        # a change can only be in the past: a future date means it was last year
-        if date_obj > now:
-            date_obj = date_obj.replace(year=date_obj.year - 1)
-    except ValueError:
+    """Convert an osc listing date (UTC) to Unix seconds, or None if invalid.
+
+    A naive `now` is interpreted as UTC for deterministic year inference.
+    An explicit date with no time is treated as midnight UTC.
+    """
+    # osc.core.shorttime formats file mtimes with time.gmtime(), not local time.
+    if now is None:
+        now = datetime.now(timezone.utc)
+    elif now.tzinfo is None:
+        now = now.replace(tzinfo=timezone.utc)
+    else:
+        now = now.astimezone(timezone.utc)
+
+    # Recent changes have no year. Try the previous year if the current one
+    # would be in the future or cannot represent the date (e.g. Feb 29).
+    for year in (now.year, now.year - 1):
         try:
-            date_obj = datetime.strptime(timestamp, "%b %d %Y")
+            date_obj = datetime.strptime(f"{timestamp} {year}", "%b %d %H:%M %Y")
         except ValueError:
-            return None
-    return int(date_obj.timestamp())
+            continue
+        date_obj = date_obj.replace(tzinfo=timezone.utc)
+        if date_obj <= now:
+            return int(date_obj.timestamp())
+
+    try:
+        date_obj = datetime.strptime(timestamp, "%b %d %Y")
+    except ValueError:
+        return None
+    return int(date_obj.replace(tzinfo=timezone.utc).timestamp())
 
 
 def is_numeric(version: str) -> bool:
@@ -62,9 +77,12 @@ def get_last_changes(osc_cmd: list[str], mainproject: str, package: str) -> list
         )
     except (subprocess.SubprocessError, OSError):
         return []
+    if proc.returncode != 0:
+        return []
     for line in proc.stdout.splitlines():
-        if f"{package}.changes" in line:
-            return line.split()[3:6]
+        fields = line.split(maxsplit=6)
+        if len(fields) == 7 and fields[6].strip() == f"{package}.changes":
+            return fields[3:6]
     return []
 
 
